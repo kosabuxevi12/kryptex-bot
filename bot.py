@@ -85,7 +85,8 @@ def get_crypto_rate(crypto_code: str, target_currency: str):
     try:
         url = "https://api.coingecko.com/api/v3/simple/price"
         params = {"ids": CRYPTO_IDS.get(crypto_code, "tether"), "vs_currencies": target_currency.lower()}
-        resp = requests.get(url, params=params, timeout=10)
+        headers = {"accept": "application/json"}
+        resp = requests.get(url, params=params, headers=headers, timeout=15)
         resp.raise_for_status()
         data = resp.json()
         rate = data.get(CRYPTO_IDS.get(crypto_code), {}).get(target_currency.lower())
@@ -155,10 +156,19 @@ async def show_crypto_rates(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer("⏳ Загружаю курсы...")
     crypto = query.data.split("_")[1]
     lines = []
-    for currency in TARGET_CURRENCIES:
-        rate = get_crypto_rate(crypto, currency)
-        if rate:
-            lines.append(f"`1 {crypto}` ≈ `{format_price(rate)} {currency}`")
+    try:
+        url = "https://api.coingecko.com/api/v3/simple/price"
+        all_currencies = ",".join([c.lower() for c in TARGET_CURRENCIES])
+        params = {"ids": CRYPTO_IDS.get(crypto), "vs_currencies": all_currencies}
+        resp = requests.get(url, params=params, timeout=15)
+        data = resp.json()
+        rates = data.get(CRYPTO_IDS.get(crypto), {})
+        for currency in TARGET_CURRENCIES:
+            rate = rates.get(currency.lower())
+            if rate:
+                lines.append(f"`1 {crypto}` ≈ `{format_price(rate)} {currency}`")
+    except Exception as e:
+        logger.error(f"Ошибка загрузки курсов: {e}")
     text = f"💰 *Актуальные курсы {crypto}:*\n\n"
     text += "\n".join(lines) if lines else "⚠️ Не удалось загрузить курсы"
     text += f"\n\n🕐 {datetime.now().strftime('%H:%M %d.%m.%Y')}\n📞 @{MANAGER}\n\n💎 VIP от $5 000"
